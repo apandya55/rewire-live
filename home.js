@@ -107,11 +107,13 @@ class Playback {
     // The marks stay in place while a step goes from writing to rewriting, so the rewarded ones can light up.
     const row = $("detail").querySelector(".tries"), kept = !writing && animate && row?.children.length === marks.length ? row : null;
     if (kept) marks.forEach((mark, i) => { kept.children[i].className = mark; });
-    put($("detail"),
-      step > 0 && (kept || h("ol", { class: `tries${writing && !calm.matches ? " fresh" : ""}`, "aria-hidden": "true" },
-        marks.map((mark, i) => h("li", { class: writing && mark === "rewarded" ? "worked" : mark, "--i": i })))),
-      step > 0 && h("ul", { class: `counts${writing ? " later" : ""}` }, ["rewarded", "worked", "failed"].map(total)),
-      h("p", {}, writing ? `It writes ${many(marks.length, "program")} and runs them.` : tell(run, this.frames, step)));
+    const words = [step > 0 && h("ul", { class: `counts${writing ? " later" : ""}` }, ["rewarded", "worked", "failed"].map(total)),
+      h("p", {}, writing ? `It writes ${many(marks.length, "program")} and runs them.` : tell(run, this.frames, step))];
+    if (kept) {
+      while (kept.nextSibling) kept.nextSibling.remove(); // moving the row itself would make its marks land again
+      kept.after(...words.filter(Boolean));
+    } else put($("detail"), step > 0 && h("ol", { class: `tries${writing && !calm.matches ? " fresh" : ""}`, "aria-hidden": "true" },
+      marks.map((mark, i) => h("li", { class: writing && mark === "rewarded" ? "worked" : mark, "--i": i }))), words);
     $("now").setAttribute("aria-live", this.playing ? "off" : "polite");
   }
 
