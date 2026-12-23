@@ -318,6 +318,7 @@ function drawStepStats() {
 
 function drawCurve() {
   const start = now().baseline_score, traces = {}, head = reach(state.arm)[state.step];
+  $('curve-title').textContent = `Best score after ${state.axis === 'rollouts' ? `${head} programs` : clock(head * 60)}`;
   $('arms').replaceChildren(...Object.keys(now().arms).map((arm) => {
     const i = reached(reach(arm), head), score = i < 0 ? start : records(arm)[i].best_score;
     return el('button', { type: 'button', class: arm, 'aria-pressed': arm === state.arm, onclick: () => follow(arm) },

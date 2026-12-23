@@ -252,3 +252,10 @@ dt { color: var(--soft); }
 }
 
 @media (max-width: 374px) { .instrument:not(.beside) .detail { min-height: 252px; } }
+
+/* The copy button gets a row of its own, and long commands wrap. */
+@media (max-width: 480px) { .command pre { padding-top: 56px; white-space: pre-wrap; overflow-wrap: anywhere; } }
+@media (max-width: 374px) {
+  .instrument { grid-template-columns: minmax(0, 1fr) 96px; column-gap: 12px; }
+  .flow { gap: 6px; font-size: 13px; }
+}
