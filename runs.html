@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All runs | Rewire</title>
+<meta name="description" content="Every recorded run of Rewire, a small language model that changes its own weights while it searches. Step through each one and compare it with the same model frozen.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#16181b">
+<!-- Programs from run files run in a worker. This policy leaves them nowhere to connect to. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'unsafe-eval'; worker-src blob:; connect-src 'self'; font-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="All runs of Rewire">
+<meta property="og:description" content="Every recorded run of a small language model that changes its own weights while it searches.">
+<!-- Link previews need a full address here. Put the site's own in front of social.png once it has one. -->
+<meta property="og:image" content="https://apandya55.github.io/rewire-live/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/bundle.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="runs.css">
+<script type="module" src="runs.js"></script>
+</head>
+<body>
+<a class="skip" href="#replay">Skip to the runs</a>
+<header class="bar">
+  <a class="mark" href="./"><img src="icon.svg" alt="" width="28" height="28">Rewire</a>
+  <nav aria-label="Main">
+    <a href="./#results">Results</a>
+    <a href="runs.html" aria-current="page">All runs</a>
+  </nav>
+</header>
+
+<main>
+  <div class="opening">
+    <div>
+      <h1>All runs</h1>
+      <p>The runs behind the two studies, the trials before them and the run on the front page.</p>
+    </div>
+    <label class="button open">Open run files<input id="files" type="file" accept=".jsonl" multiple></label>
+  </div>
+  <section class="replay" id="replay" tabindex="-1" aria-label="Runs">
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <div class="choose">
+    <div class="switch" id="tasks" role="group" aria-label="Puzzle"></div>
+    <p id="puzzle"></p>
+    <div class="picker" id="picker"></div>
+    <p class="legend" id="ahead"><span><i class="arm-mark rewire"></i>Learning finished ahead</span><span><i class="arm-mark frozen_rollouts"></i>Frozen finished ahead</span></p>
+  </div>
+
+  <div class="transport" id="transport" hidden>
+    <button type="button" class="play" id="play" aria-label="Play">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path class="i-play" d="M7.5 4.5v11l8.5-5.5z"/><path class="i-pause" d="M6 4.5h3v11H6zM11.5 4.5h3v11h-3z"/></svg>
+    </button>
+    <div class="track">
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+      <input id="scrub" type="range" min="0" max="1" value="0" step="1" aria-label="Step">
+    </div>
+    <div class="transport-meta">
+      <p class="readout" id="readout"></p>
+      <p class="keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> step <kbd>Space</kbd> play</p>
+    </div>
+  </div>
+
+  <section class="lead">
+    <figure class="artifact" aria-labelledby="artifact-title">
+      <figcaption>
+        <h2 id="artifact-title">Best program so far</h2>
+        <div class="artifact-tools">
+          <button type="button" class="copy-btn" id="copy-code" hidden>Copy code</button>
+          <div class="switch" role="group" aria-label="Show the program as">
+            <button type="button" data-view="live" aria-pressed="true">3D</button>
+            <button type="button" data-view="picture" aria-pressed="false">Four views</button>
+            <button type="button" data-view="code" aria-pressed="false">Code</button>
+          </div>
+        </div>
+      </figcaption>
+      <div class="frame" id="frame"></div>
+      <ol class="film" id="film" aria-label="Best program at each step"></ol>
+    </figure>
+
+    <div class="story">
+      <p class="claim" id="claim"></p>
+      <div class="panel">
+        <div class="head">
+          <h2>Best score so far</h2>
+          <div class="switch" role="group" aria-label="Horizontal axis">
+            <button type="button" data-axis="rollouts" aria-pressed="true">By programs</button>
+            <button type="button" data-axis="time" aria-pressed="false">By time</button>
+          </div>
+        </div>
+        <div class="arms" id="arms" role="group" aria-label="Run to follow"></div>
+        <div class="plot" id="curve"></div>
+        <dl class="step-stats" id="step-stats" aria-label="Metrics for this step"></dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="weights">
+    <div class="head">
+      <h2 id="weights-title">The weights</h2>
+      <p class="note" id="weights-note"></p>
+    </div>
+    <div class="screen" id="screen" tabindex="0" role="slider" aria-label="Weight matrix" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"><canvas></canvas></div>
+    <p class="note" id="matrix"></p>
+  </section>
+
+  <section class="panel" id="transfer" aria-label="Test on another puzzle" hidden>
+    <div class="head">
+      <h2 id="transfer-title">Does it help with another puzzle?</h2>
+      <p class="note" id="transfer-note"></p>
+    </div>
+    <div class="transfer-plot" id="transfer-plot"></div>
+    <div class="transfer-summary" id="transfer-summary"></div>
+  </section>
+
+  <section class="panel" id="behaviour">
+    <div class="head">
+      <h2>Before and after</h2>
+      <div class="switch" id="diff-source" role="group" aria-label="Task"></div>
+      <div class="switch" id="seeds" role="group" aria-label="Sample"></div>
+    </div>
+    <p class="note" id="diff-note"></p>
+    <div class="pair" id="pair"></div>
+  </section>
+
+  <section class="about" id="about" aria-label="About this run"></section>
+  </section>
+</main>
+<footer class="foot"><p>Every number and picture here comes from the files that the runs wrote. The one entry without a model, the 3D robot made by scripted edits, is marked as such.</p></footer>
+
+<div class="tip" id="tip" role="presentation" hidden></div>
+<div class="drop" id="drop" hidden><p>Drop .jsonl run files to replay them</p></div>
+</body>
+</html>

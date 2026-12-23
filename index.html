@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rewire: watch a small AI model rewrite its own weights</title>
+<meta name="description" content="A small language model works on a puzzle and changes its own weights as it goes. Play a recording of a real run, see what each rewrite did, and read whether the learning helped.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#16181b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Watch a small AI model rewrite its own weights">
+<meta property="og:description" content="A recording of a real run, step by step: what each rewrite changed inside the model, what it did to the programs it writes, and whether the learning helped.">
+<!-- Link previews need a full address here. Put the site's own in front of social.png once it has one. -->
+<meta property="og:image" content="https://apandya55.github.io/rewire-live/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bars for the weight matrices of a small language model, each built from seven bands, one for every rewrite that stayed.">
+<meta name="twitter:card" content="summary_large_image">
+<!-- Fill in the address of the code when it is public. The page then links to it and shows the clone command. -->
+<meta name="source" content="">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/recording.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="home.css">
+<link rel="modulepreload" href="story.js">
+<link rel="modulepreload" href="shared/stack.js">
+<link rel="modulepreload" href="shared/model.js">
+<link rel="modulepreload" href="shared/charts.js">
+<link rel="modulepreload" href="shared/code.js">
+<link rel="modulepreload" href="shared/dom.js">
+<script type="module" src="home.js"></script>
+</head>
+<body>
+<a class="skip" href="#recording">Skip to the recording</a>
+<header class="bar">
+  <a class="mark" href="./" aria-current="page"><img src="icon.svg" alt="" width="28" height="28">Rewire</a>
+  <nav aria-label="Main">
+    <a href="#results">Results</a>
+    <a href="runs.html">All runs</a>
+    <a href="#run-it" id="run-link" hidden>Run it<span>&nbsp;yourself</span></a>
+  </nav>
+</header>
+
+<main>
+  <div class="opening">
+    <h1>Watch a small AI model rewrite its own weights</h1>
+    <div class="lead">
+      <p>Rewire gives a small language model a puzzle and lets it learn on the job. After every 16 programs it writes, it changes its own weights to favour the ones that did best.</p>
+      <p>This is a real run, recorded on a MacBook Air on 21 December 2026. Its puzzle was to fit 26 circles into a square. Two studies <a href="#results">could not show that the learning helps</a>.</p>
+    </div>
+  </div>
+
+  <div class="playback" id="recording" tabindex="-1">
+    <section class="instrument" id="instrument" aria-label="The recording, step by step">
+      <div class="now" id="now">
+        <div class="headline"><p id="where">Recording</p><h2 id="title">The model as downloaded</h2></div>
+        <div class="detail" id="detail"></div>
+      </div>
+      <figure class="packing" id="packing" hidden></figure>
+      <div class="screen" id="screen" tabindex="0" role="slider" aria-label="Weight matrix" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"><canvas></canvas></div>
+      <p class="flow"><span>Text goes in here</span><i aria-hidden="true"></i><span>the next word comes out here</span></p>
+    </section>
+    <noscript><p class="notice">The recording needs JavaScript. This is how it ends:</p><img class="still" src="social.png" alt="Bars for the weight matrices of a small language model, each built from seven bands, one for every rewrite that stayed." width="1200" height="630"></noscript>
+    <p class="notice" id="notice" role="status" hidden></p>
+
+    <div class="transport" id="transport" hidden>
+      <button type="button" class="play" id="play"></button>
+      <div class="steps" id="steps" role="group" aria-label="Step"></div>
+    </div>
+    <p class="readout" id="readout">Each bar is one of the 32 weight matrices that can change. Every rewrite adds a band, and a taller bar has moved further from the original.</p>
+
+    <div class="effects" id="effects" hidden>
+      <section class="pair-up favours">
+        <div>
+          <h2>Each rewrite favours what worked</h2>
+          <p>Every bar here is one of the 16 programs from a step. It shows how much more or less likely the model was to write that program again once its weights had changed.</p>
+          <p id="gains-text" aria-live="polite"></p>
+          <p class="legend"><span><i class="key rewarded"></i>Rewarded</span><span><i class="key"></i>Little or no reward</span></p>
+        </div>
+        <div id="gains"></div>
+        <div class="picked" id="picked"></div>
+      </section>
+
+      <section class="pair-up digit">
+        <div>
+          <h2>It can come down to one digit</h2>
+          <p>The best program in this run makes 50,000 small moves to settle the circles. Before any rewrite, a model that had typed as far as 5000 would have added the last zero 3 times in 100. After step 5 it would have done so 85 times in 100.</p>
+          <p>Later rewrites rewarded programs that make fewer moves, and the chance fell to 33 in 100.</p>
+        </div>
+        <figure>
+          <p class="line" id="line"></p>
+          <div class="odds" id="odds"></div>
+          <figcaption>Chance that the model types the marked zero, after each step. The program was first written in step 5.</figcaption>
+        </figure>
+      </section>
+
+      <section class="pair-up">
+        <div>
+          <h2>Its likeliest answer hardly changes</h2>
+          <p>After a rewrite, the model gets its very first question again and gives the one answer it finds most likely. Nothing is left to chance, so any difference comes from the weights.</p>
+          <p>In this run the differences are small. The score starts at 2.228, reaches 2.234 and ends at 2.232.</p>
+        </div>
+        <div><div class="asked" id="asked"></div><div class="picked" id="asked-code"></div></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="results" id="results" tabindex="-1">
+    <div class="question">
+    <h2>Does learning find better programs? I could not show that it does.</h2>
+    <p>I built Rewire to find out whether a model that learns during a search beats the same model with its weights frozen. I ran two studies on a different puzzle, set aside for the test. In it, a program has 40 tries to find the lowest point of a hidden landscape.</p>
+    </div>
+    <div class="studies">
+      <article>
+        <h3>The same number of programs</h3>
+        <p>In ten pairs of runs, both models got 71% of the way from the starting program to the goal. More of the learning model's programs worked, 83% against 64%, and each of its runs took twice as long.</p>
+        <div class="scroll"><table>
+          <thead><tr><th scope="col">Mean of 10 pairs</th><th scope="col">Learning</th><th scope="col">Frozen</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Way to the goal</th><td>71%</td><td>71%</td></tr>
+            <tr><th scope="row">Programs that worked</th><td>83%</td><td>64%</td></tr>
+            <tr><th scope="row">Minutes per run</th><td>5.5</td><td>2.8</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="pairs" data-study="0" data-against="frozen_rollouts"></figure>
+      </article>
+      <article>
+        <h3>The same amount of time</h3>
+        <p>Given as many minutes as learning needs, the frozen model wrote twice as many programs. In six pairs, learning ended 15 points behind on average. The 95% interval runs from 58 points behind to 38 ahead, so this shows neither a benefit nor harm.</p>
+        <div class="scroll"><table>
+          <thead><tr><th scope="col">Mean of 6 pairs</th><th scope="col">Learning</th><th scope="col">Frozen, same time</th><th scope="col">Frozen, same programs</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Way to the goal</th><td>74%</td><td>89%</td><td>81%</td></tr>
+            <tr><th scope="row">Programs that worked</th><td>68%</td><td>65%</td><td>71%</td></tr>
+            <tr><th scope="row">Minutes per run</th><td>7.0</td><td>6.8</td><td>2.8</td></tr>
+          </tbody>
+        </table></div>
+        <div>
+          <figure class="pairs" data-study="1" data-against="frozen_wallclock"></figure>
+          <p>With the same number of programs, 68% of the learning model's worked against 71%, so the gain in reliability from the first study did not repeat. Here the original model wrote half of each batch in the learning runs, to keep the search wide. The plan was for ten pairs, and its own rule stopped the study after six because learning was behind.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="pair-up how">
+    <div>
+      <h2>What happens in a step</h2>
+      <ol>
+        <li><b>Write.</b> The model takes two of its earlier programs and writes eight new versions of each.</li>
+        <li><b>Run.</b> Every program runs in a sandbox, and a checker scores the result.</li>
+        <li><b>Reward.</b> A program earns something only if it beats the one it started from.</li>
+        <li><b>Rewrite.</b> One small update makes the rewarded programs more likely. If the model's answers collapse afterwards, the update is undone.</li>
+      </ol>
+    </div>
+    <dl>
+      <dt>Model</dt><dd>Qwen2.5-Coder-1.5B-Instruct, in 4-bit</dd>
+      <dt>What changes</dt><dd>Two matrices in each of the last 16 blocks, through rank-16 LoRA weights</dd>
+      <dt>How</dt><dd>A clipped policy-gradient step, with a KL penalty that keeps the model near the original</dd>
+      <dt>Where</dt><dd>MLX on a 16 GB M5 MacBook Air, using about 2.9 GB of memory</dd>
+    </dl>
+  </section>
+
+  <section class="pair-up" id="run-it" tabindex="-1" hidden>
+    <div>
+      <h2>Run it yourself</h2>
+      <p>You need a Mac with Apple Silicon, Python 3.10 or newer, and <span class="nowrap">uv</span>. The first run downloads the model, which is 0.9 GB.</p>
+      <p>The last command starts a run and opens a page like this one that follows it live.</p>
+    </div>
+    <div class="command">
+      <pre id="commands" tabindex="0" aria-label="Commands"><span>uv venv --python 3.12</span>
+<span>uv pip install -e .</span>
+<span>source .venv/bin/activate</span>
+<span>rewire solve circle_packing --ui</span></pre>
+      <button type="button" id="copy" hidden>Copy</button>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Every chart on this page is drawn from recorded runs. The <a href="runs.html">page of all runs</a> has the rest, including the ones that went badly.</p>
+  <p><span id="source">Rewire also runs live on a Mac. Its code is not public yet. </span>Set in Hanken Grotesk, used under the <a href="fonts/hanken-grotesk-license.txt">SIL Open Font License</a>.</p>
+</footer>
+</body>
+</html>
