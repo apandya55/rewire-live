@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>All runs | Rewire</title>
-<meta name="description" content="Every recorded run of Rewire, a small language model that changes its own weights while it searches. Step through each one and compare it with the same model frozen.">
+<meta name="description" content="Every run I recorded of a small AI model rewriting itself as it works. Go through them step by step and compare each with the same model left alone.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16181b">
 <!-- Programs from run files run in a worker. This policy leaves them nowhere to connect to. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'unsafe-eval'; worker-src blob:; connect-src 'self'; font-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
 <meta property="og:type" content="website">
 <meta property="og:title" content="All runs of Rewire">
-<meta property="og:description" content="Every recorded run of a small language model that changes its own weights while it searches.">
+<meta property="og:description" content="Every run I recorded of a small AI model rewriting itself as it works.">
 <!-- Link previews need a full address here. Put the site's own in front of social.png once it has one. -->
 <meta property="og:image" content="https://apandya55.github.io/rewire-live/social.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,8 +30,9 @@
   <a class="mark" href="./"><img src="icon.svg" alt="" width="28" height="28">Rewire</a>
   <nav aria-label="Main">
     <a href="./#results">Results</a>
+    <a class="wide" href="steps.html">Every step</a>
     <a href="runs.html" aria-current="page">All runs</a>
-    <a href="./#run-it">Run it<span>&nbsp;yourself</span></a>
+    <a href="./#run-it">Try it</a>
   </nav>
 </header>
 
@@ -39,7 +40,7 @@
   <div class="opening">
     <div>
       <h1>All runs</h1>
-      <p>The runs behind the two studies, the trials before them and the run on the front page.</p>
+      <p>Every run I recorded: the two tests, the practice runs before them, and the one on the front page.</p>
     </div>
     <label class="button open">Open run files<input id="files" type="file" accept=".jsonl" multiple></label>
   </div>
@@ -50,7 +51,7 @@
     <div class="switch" id="tasks" role="group" aria-label="Puzzle"></div>
     <p id="puzzle"></p>
     <div class="picker" id="picker"></div>
-    <p class="legend" id="ahead"><span><i class="arm-mark rewire"></i>Learning finished ahead</span><span><i class="arm-mark frozen_rollouts"></i>Frozen finished ahead</span></p>
+    <p class="legend" id="ahead"><span><i class="arm-mark rewire"></i>Rewriting finished ahead</span><span><i class="arm-mark frozen_rollouts"></i>Left alone finished ahead</span></p>
   </div>
 
   <div class="transport" id="transport" hidden>
@@ -132,7 +133,7 @@
   <section class="about" id="about" aria-label="About this run"></section>
   </section>
 </main>
-<footer class="foot"><p>Every number and picture here comes from the files that the runs wrote. The one entry without a model, the 3D robot made by scripted edits, is marked as such.</p></footer>
+<footer class="foot"><p>Everything here comes from files the runs wrote themselves. One entry, the 3D robot made by scripted edits, didn’t use a model, and it says so.</p></footer>
 
 <div class="tip" id="tip" role="presentation" hidden></div>
 <div class="drop" id="drop" hidden><p>Drop .jsonl run files to replay them</p></div>

@@ -6,11 +6,11 @@ export const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const fold = (nats) => `${num(Math.exp(nats), Math.exp(nats) >= 5 ? 0 : 1)} times`;
 
 const LIMIT = /ran longer than ([\d.]+) s/;
-const STAY = "With nothing to learn from, the weights stayed as they were.";
+const STAY = "With nothing to learn from, the weights stayed the same.";
 
 /** Why the safety check stepped in, from the reason it logged (see guard.py). */
 function trouble(reason) {
-  if (reason.startsWith("entropy")) return "Its programs had become almost identical";
+  if (reason.startsWith("entropy")) return "It had started writing nearly the same program every time";
   if (reason.startsWith("KL")) return "The model had moved too far from the original";
   return `Its answers were getting worse (${reason})`;
 }
@@ -23,29 +23,29 @@ export function tries(run, n) {
 
 export function title(run, frames, n) {
   const shown = frames.filter((frame) => frame.step <= n), kept = run.bands(shown).length, moved = run.moved(shown[shown.length - 1]);
-  if (!kept) return n ? "Its weights are still the original ones" : "The model as downloaded";
+  if (!kept) return n ? "Nothing has changed yet" : "Before it starts";
   if (moved == null) return `After ${many(kept, "rewrite")}`; // the run did not record how large its weights are
-  return `After ${many(kept, "rewrite")}, its weights have moved ${num(moved, moved < 0.1 ? 2 : 1)}%`;
+  return `After ${many(kept, "rewrite")}, the model is ${num(moved, moved < 0.1 ? 2 : 1)}% different`;
 }
 
 export function tell(run, frames, n) {
-  if (!n) return "These are its 28 blocks of weights, side by side. Nothing has changed yet.";
+  if (!n) return "This is the original model, with its 28 blocks side by side.";
   const step = run.steps.get(n), rows = run.gains(n), won = rows.filter((row) => row.rewarded);
   const guard = step.guards.find((one) => one.action === "rollback");
   if (guard) {
     const kept = (at) => run.bands(frames.filter((frame) => frame.step <= at)).length;
     const back = guard.restored_step ? `step ${guard.restored_step}` : "the original";
-    if (kept(n) < kept(n - 1)) return `${trouble(guard.reason)}. A safety check took that as a warning, undid the last rewrite and went back to ${back}.`;
-    return `The safety check stepped in again. The weights were already those of ${back}, so nothing was lost.`;
+    if (kept(n) < kept(n - 1)) return `${trouble(guard.reason)}. So a safety check undid the last rewrite and went back to ${back}.`;
+    return `The safety check stepped in again, but the model was already back at ${back}, so nothing was lost.`;
   }
   if (step.guards.length) return "The safety check turned rewriting off. The search goes on with the weights as they are.";
   if (step.update?.accepted) {
     const best = Math.max(...won.map((row) => row.shift));
-    if (best > 0) return `The rewrite made ${won.length > 1 ? "one of the rewarded programs" : "the rewarded program"} ${fold(best)} as likely to be written again.`;
-    if (Math.max(...won.map((row) => row.roll.advantage)) > 0.1) return "This rewrite did not make the rewarded programs any more likely.";
-    return "The best of them improved by a hair, which earns almost no reward. The rewrite had little effect on what the model writes.";
+    if (best > 0) return `After the rewrite, ${won.length > 1 ? "one of the rewarded programs" : "the rewarded program"} was ${fold(best)} as likely to come up again.`;
+    if (Math.max(...won.map((row) => row.roll.advantage)) > 0.1) return "This rewrite didn’t make the rewarded programs any more likely.";
+    return "The best one only improved by a hair, so the reward was tiny and the rewrite barely mattered.";
   }
-  if (step.update) return "The change would have been too large, so it was thrown away.";
+  if (step.update) return "The change would have been too big, so it was thrown away.";
   if (rows.some((row) => row.roll.passed)) return `None of them beat the program it started from. ${STAY}`;
   const slow = rows.map((row) => LIMIT.exec(row.roll.feedback || "")).filter(Boolean);
   return `None of them worked${slow.length ? `, and ${slow.length} ran past the ${slow[0][1]}-second limit` : ""}. ${STAY}`;

@@ -22,7 +22,7 @@ const path = (points) => points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(
 export class ScoreChart {
   constructor({ onStep }) {
     this.tip = h("p", { class: "tip", "aria-live": "polite" });
-    this.svg = chart("Score of every rollout", (svg, width) => this.draw(svg, width));
+    this.svg = chart("Score of every program", (svg, width) => this.draw(svg, width));
     this.svg.setAttribute("tabindex", "0");
     this.marks = [];
     this.at = -1;
@@ -53,7 +53,7 @@ export class ScoreChart {
     const steps = run.list, rolls = steps.flatMap((step) => step.rollouts);
     const task = run.start?.task || {};
     const passed = rolls.filter((roll) => roll.passed).map((roll) => roll.score);
-    const refs = [["Goal", task.goal], ["Baseline", task.baseline_score]].filter(([, v]) => v != null);
+    const refs = [["Goal", task.goal], ["Start", task.baseline_score]].filter(([, v]) => v != null);
     const all = [...passed, ...refs.map(([, v]) => v)];
     let lo = all.length ? Math.min(...all) : 0, hi = all.length ? Math.max(...all) : 1;
     if (hi - lo < 1e-9) [lo, hi] = [lo - 0.5, hi + 0.5];
@@ -111,11 +111,11 @@ export class ScoreChart {
   point() {
     const mark = this.marks[this.at];
     this.ring?.setAttribute("visibility", mark ? "visible" : "hidden");
-    if (!mark) return put(this.tip, this.marks.length ? "Point at a mark for its result, or use the arrow keys. Click it to show its step." : "Waiting for the first rollouts.");
+    if (!mark) return put(this.tip, this.marks.length ? "Point at a mark to see how that program did, or use the arrow keys. Click it to jump to its step." : "Waiting for the first programs.");
     const { roll } = mark;
     this.ring.setAttribute("cx", mark.x);
     this.ring.setAttribute("cy", mark.y);
-    put(this.tip, h("b", {}, roll.passed ? num(roll.score) : "Failed"), ` in step ${roll.step}, rollout ${roll.index + 1}, ${roll.tokens} tokens. ${roll.feedback}`);
+    put(this.tip, h("b", {}, roll.passed ? num(roll.score) : "Failed"), ` in step ${roll.step}, program ${roll.index + 1}, ${roll.tokens} tokens. ${roll.feedback}`);
   }
 }
 
@@ -255,7 +255,7 @@ const table = (head, rows) => h("div", { class: "scroll" }, h("table", {},
 export function bench(item) {
   const { arms, comparisons } = item;
   const plot = (arm, column, label) => h("figure", {},
-    h("h3", {}, column ? "At equal time" : "At equal rollouts"),
+    h("h3", {}, column ? "With the same amount of time" : "With the same number of programs"),
     lines(`Best score by ${label.toLowerCase()}, one line per seed`,
       [[arm, "var(--frozen)", "5 4"], ["rewire", "var(--rewired)", null]].flatMap(([name, color, dash]) =>
         (arms[name] || []).map((seed) => ({ points: seed.curve.map((row) => [row[column], row[2]]), color, dash, width: 1.5 }))), label),
@@ -263,18 +263,18 @@ export function bench(item) {
   return h("article", { class: "group" },
     h("header", {}, h("h2", {}, item.task), h("span", { class: "muted small" }, `${item.bench_id}, ${item.seeds.length} seed${item.seeds.length === 1 ? "" : "s"}`)),
     h("p", {}, item.verdict),
-    h("p", { class: "legend" }, h("span", {}, key(null, "var(--rewired)"), "Rewired"), h("span", {}, key("5 4", "var(--frozen)"), "Frozen")),
-    h("div", { class: "charts" }, plot("frozen_rollouts", 0, "Rollouts"), plot("frozen_wallclock", 1, "Seconds")),
-    table(["Seed", "Rewired best", "Frozen, equal rollouts", "Frozen, equal time"], item.seeds.map((seed) =>
+    h("p", { class: "legend" }, h("span", {}, key(null, "var(--rewired)"), "Rewriting"), h("span", {}, key("5 4", "var(--frozen)"), "Frozen")),
+    h("div", { class: "charts" }, plot("frozen_rollouts", 0, "Programs"), plot("frozen_wallclock", 1, "Seconds")),
+    table(["Seed", "Rewriting, best", "Frozen, same programs", "Frozen, same time"], item.seeds.map((seed) =>
       [seed, ...["rewire", "frozen_rollouts", "frozen_wallclock"].map((arm) => num(arms[arm]?.find((row) => row.seed === seed)?.best_score))])));
 }
 const interval = (ci) => ci ? `95% interval ${signed(ci[0])} to ${signed(ci[1])}` : "no interval from fewer than six pairs";
 const versus = (c) => c && h("p", { class: "small muted" },
-  `Best score ${signed(c.best_diff)} (${interval(c.best_ci95)}). Rewired won ${c.wins}, tied ${c.ties}, lost ${c.losses}.`);
+  `Best score ${signed(c.best_diff)} (${interval(c.best_ci95)}). Rewriting won ${c.wins}, tied ${c.ties}, lost ${c.losses}.`);
 
 export function transfer(item) {
-  const sides = [["Frozen", item.frozen, "var(--frozen)"], ["Rewired", item.rewired, "var(--rewired)"]];
-  const label = "Scores of every sample, frozen above rewired, with the mean marked";
+  const sides = [["Frozen", item.frozen, "var(--frozen)"], ["Rewritten", item.rewired, "var(--rewired)"]];
+  const label = "Scores of every sample, frozen above rewritten, with the mean marked";
   const strip = chart(label, (svg, width) => {
     const left = 66, right = width - 10, all = sides.flatMap(([, side]) => side.scores);
     const hi = Math.max(...all, 1e-9), lo = Math.min(...all, 0), bins = Math.max(12, Math.floor((right - left) / 9));

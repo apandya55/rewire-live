@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every step of the run | Rewire</title>
+<meta name="description" content="Go through all 12 steps of a real run and see what a small AI model wrote, how each rewrite changed it, and what that did to its next answers.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#16181b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Every step of a small AI rewriting itself">
+<meta property="og:description" content="All 12 steps of a real run: what it wrote, how each rewrite changed it, and what that did to its next answers.">
+<!-- Link previews need a full address here. Put the site's own in front of social.png once it has one. -->
+<meta property="og:image" content="https://apandya55.github.io/rewire-live/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Twenty-six circles packed into a square, before and after the run.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/recording.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="parts.css">
+<link rel="stylesheet" href="steps.css">
+<link rel="modulepreload" href="tell.js">
+<link rel="modulepreload" href="shared/stack.js">
+<link rel="modulepreload" href="shared/model.js">
+<link rel="modulepreload" href="shared/charts.js">
+<link rel="modulepreload" href="shared/code.js">
+<link rel="modulepreload" href="shared/dom.js">
+<script type="module" src="steps.js"></script>
+</head>
+<body>
+<a class="skip" href="#recording">Skip to the steps</a>
+<header class="bar">
+  <a class="mark" href="./"><img src="icon.svg" alt="" width="28" height="28">Rewire</a>
+  <nav aria-label="Main">
+    <a href="./#results">Results</a>
+    <a href="steps.html" aria-current="page">Every step</a>
+    <a class="wide" href="runs.html">All runs</a>
+    <a href="./#run-it">Try it</a>
+  </nav>
+</header>
+
+<main>
+  <div class="opening">
+    <h1>Every step of the run</h1>
+    <p>This is the run from the front page, recorded on a MacBook Air on 21 December 2026. In each step the model writes 16 programs, learns from the best ones and changes its own weights. Pick a step below, or press Play to watch them all.</p>
+  </div>
+
+  <div class="playback" id="recording" tabindex="-1">
+    <section class="instrument" id="instrument" aria-label="The recording, step by step">
+      <div class="now" id="now">
+        <div class="headline"><p id="where">Recording</p><h2 id="title">The model as downloaded</h2></div>
+        <div class="detail" id="detail"></div>
+      </div>
+      <figure class="packing" id="packing" hidden></figure>
+      <div class="screen" id="screen" tabindex="0" role="slider" aria-label="Weight matrix" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"><canvas></canvas></div>
+      <p class="flow"><span>Text goes in here</span><i aria-hidden="true"></i><span>the next word comes out here</span></p>
+    </section>
+    <noscript><p class="notice">This page needs JavaScript. This is how the run starts and ends:</p><img class="still" src="social.png" alt="Twenty-six circles packed into a square, before and after the run." width="1200" height="630"></noscript>
+    <p class="notice" id="notice" role="status" hidden></p>
+
+    <div class="transport" id="transport" hidden>
+      <button type="button" class="play" id="play"></button>
+      <div class="steps" id="steps" role="group" aria-label="Step"></div>
+    </div>
+    <p class="readout" id="readout">Each bar is one part of the model. Every rewrite adds a band, and the taller the bar, the more that part has changed.</p>
+
+    <div class="effects" id="effects" hidden>
+      <section class="pair-up favours">
+        <div>
+          <h2>What the rewrite did</h2>
+          <p>Each bar is one of the 16 programs from that step. It shows how much more or less likely the model became to write the same program again.</p>
+          <p id="gains-text" aria-live="polite"></p>
+          <p class="legend"><span><i class="key rewarded"></i>Rewarded</span><span><i class="key"></i>Little or no reward</span></p>
+        </div>
+        <div id="gains"></div>
+        <div class="picked" id="picked"></div>
+      </section>
+
+      <section class="pair-up digit">
+        <div>
+          <h2>One zero made a difference</h2>
+          <p>The best program in this run nudges the circles around 50,000 times. The original model, having typed 5000, would have added that last zero only 3 times in 100. After step 5, that was up to 85 times in 100.</p>
+          <p>Later rewrites rewarded programs that use fewer nudges, and it dropped back to 33 in 100.</p>
+        </div>
+        <figure>
+          <p class="line" id="line"></p>
+          <div class="odds" id="odds"></div>
+          <figcaption>How likely the model was to type the marked zero after each step. It first wrote this program in step 5.</figcaption>
+        </figure>
+      </section>
+
+      <section class="pair-up">
+        <div>
+          <h2>Its go-to answer barely changed</h2>
+          <p>After each rewrite I ask the model its very first question again and take its single most likely answer. There’s no randomness in that, so any difference comes from the rewriting.</p>
+          <p>There isn’t much of one here. The score starts at 2.228, gets to 2.234 and ends at 2.232.</p>
+        </div>
+        <div><div class="asked" id="asked"></div><div class="picked" id="asked-code"></div></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <p>Everything here comes from the log the run wrote. <a href="./">Back to the short version</a>, or <a href="runs.html">look through the other runs</a>.</p>
+</footer>
+</body>
+</html>

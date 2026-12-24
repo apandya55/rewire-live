@@ -1,237 +1,182 @@
-// The front page. It plays one recorded run back: every step, every rewrite and what each one did.
-import { chart, effect, picture, times } from "./shared/charts.js";
-import { changes } from "./shared/code.js";
-import { h, num, put, s, signed } from "./shared/dom.js";
+// The front page. It tells one recorded run as five short scenes, and nothing moves on until you ask.
+import { picture } from "./shared/charts.js";
+import { h, num, put, signed } from "./shared/dom.js";
 import { Run } from "./shared/model.js";
-import { place, shade, Stack } from "./shared/stack.js";
-import { favoured, many, tell, title, tries } from "./story.js";
+import { Stack } from "./shared/stack.js";
 
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const WRITE_MS = 1100, READ_MS = 2300; // how long a step shows its programs, then its rewrite
-const MATRICES = { q_proj: "query matrix", k_proj: "key matrix", v_proj: "value matrix", o_proj: "output matrix" };
-const ABOUT = $("readout").textContent;
+const STEP_MS = 420; // how long each step lasts in the fourth scene
+const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 const get = async (path) => {
   const reply = await fetch(path);
   if (!reply.ok) throw new Error(String(reply.status));
   return reply.json();
 };
+const packing = (circles) => picture({ kind: "circles", container: [1, 1], circles }).firstChild;
+const share = (value) => `${num(value * 100, 0)}%`;
 
-// -------------------------------------------------------------------------- the recording
+// ------------------------------------------------------------------------------ the story
 
-class Playback {
-  constructor(events) {
+class Story {
+  constructor(events, pictures, study) {
     this.run = new Run();
     events.forEach((event) => this.run.apply(event));
+    Object.assign(this, { pictures, study });
     this.frames = this.run.frames();
     this.last = this.frames[this.frames.length - 1].step;
     this.peak = Math.max(...this.frames.flatMap((frame) => frame.values));
-    this.code = new Map([["p0", this.run.start.task.baseline_code]]);
-    this.run.list.forEach((step) => step.rollouts.forEach((roll) => roll.program_id && this.code.set(roll.program_id, roll.code)));
-    this.at = this.last;
-    this.stack = new Stack($("screen"), {
-      gutter: 0,
-      onCursor: (index) => this.readout(index),
-      onLayout: (edge) => {
-        $("instrument").classList.toggle("beside", edge > 320);
-        $("instrument").style.setProperty("--clear", `${Math.round(edge)}px`);
-      },
-    });
-    $("screen").setAttribute("aria-valuemax", this.run.layers.length - 1);
-    this.digit = this.marked();
-    $("transport").hidden = $("effects").hidden = $("packing").hidden = false;
-    $("play").addEventListener("click", () => (this.playing ? this.pause() : this.play()));
-    $("steps").addEventListener("keydown", (event) => {
-      const next = { ArrowRight: this.at + 1, ArrowLeft: this.at - 1, Home: 0, End: this.last }[event.key];
-      if (next === undefined) return;
+    this.first = this.run.gains(1);
+    this.base = this.run.start.task.baseline_score;
+    this.best = this.run.bestAt(this.last);
+    this.scenes = [this.puzzle(), this.tries(), this.rewrite(), this.repeat(), this.verdict()];
+
+    $("next").addEventListener("click", () => this.show(this.at + 1 < this.scenes.length ? this.at + 1 : 0));
+    $("back").addEventListener("click", () => this.show(this.at - 1));
+    put($("dots"), this.scenes.map((scene, i) => h("li", {}, h("button", { type: "button", "aria-label": `Part ${i + 1}: ${scene.title}`, onclick: () => this.show(i) }))));
+    $("story").addEventListener("keydown", (event) => {
+      const to = this.at + ({ ArrowRight: 1, ArrowLeft: -1 }[event.key] || 0);
+      if (to === this.at || !this.scenes[to]) return;
       event.preventDefault();
-      this.go(Math.max(0, Math.min(this.last, next)));
+      this.show(to);
     });
-    this.show(this.at);
+    $("controls").hidden = false;
+    this.show(0);
   }
 
-  /** `writing` shows the step's programs while the weights are still those of the step before. */
-  show(step, { animate = false, writing = false } = {}) {
-    const before = this.at;
-    this.at = step;
-    const { run, frames } = this, weights = writing ? step - 1 : step;
-    const shown = frames.filter((frame) => frame.step <= weights), frame = shown[shown.length - 1], past = shown[shown.length - 2];
-    const lost = frame.rollback && past.values.some((value, i) => value > frame.values[i] + 1e-9);
-    this.frame = frame;
-    this.lost = lost;
-    this.bands = run.bands(shown);
-    this.stack.show({ layers: run.layers, relative: run.relative, bands: this.bands, values: frame.values, step: frame.step, animate, undone: lost ? past.values : null, peak: this.peak });
-    this.readout(this.stack.at);
-    this.controls();
-    this.now(step, writing, weights, animate);
-    if (writing) return;
-    this.packing();
-    if (before !== step || !this.drawn) { this.gains(); this.odds(); this.asked(); }
-    this.drawn = true;
-  }
-
-  go(step) { this.pause(); this.show(step); }
-
-  play() {
-    this.playing = true;
-    if (this.at >= this.last) this.show(0);
-    this.controls();
-    const next = () => {
-      const step = this.at + 1;
-      this.show(step, { writing: true });
-      this.timer = setTimeout(() => {
-        this.show(step, { animate: true });
-        if (step >= this.last) return this.pause();
-        this.timer = setTimeout(next, READ_MS);
-      }, WRITE_MS);
-    };
-    this.timer = setTimeout(next, this.at ? 200 : 900);
-  }
-
-  pause() {
+  show(at) {
     clearTimeout(this.timer);
-    this.playing = false;
-    this.auto = false;
-    if (this.writing) this.show(this.at, { animate: true });
-    this.controls();
+    const scene = this.scenes[at];
+    const focused = document.activeElement === $("back") && at === 0;
+    this.at = at;
+    put($("scene-title"), scene.title);
+    put($("scene-text"), scene.text.map((text) => h("p", {}, text)));
+    put($("stage"), scene.draw());
+    $("stage").dataset.scene = at + 1;
+    put($("next"), scene.next);
+    $("back").hidden = at === 0;
+    $("dots").querySelectorAll("button").forEach((dot, i) => (i === at ? dot.setAttribute("aria-current", "step") : dot.removeAttribute("aria-current")));
+    if (focused) $("next").focus({ preventScroll: true });
+    scene.begin?.();
   }
 
-  now(step, writing, weights, animate) {
-    const { run } = this, marks = step ? tries(run, step) : [];
-    this.writing = writing;
-    put($("where"), step ? `Step ${step} of ${this.last}` : "Before the first step");
-    put($("title"), title(run, this.frames, weights));
-    const count = (kind) => marks.filter((mark) => mark === kind).length;
-    const total = (kind) => count(kind) > 0 && h("li", { class: kind }, h("i"), `${count(kind)} ${kind}`);
-    // The marks stay in place while a step goes from writing to rewriting, so the rewarded ones can light up.
-    const row = $("detail").querySelector(".tries"), kept = !writing && animate && row?.children.length === marks.length ? row : null;
-    if (kept) marks.forEach((mark, i) => { kept.children[i].className = mark; });
-    const words = [step > 0 && h("ul", { class: `counts${writing ? " later" : ""}` }, ["rewarded", "worked", "failed"].map(total)),
-      h("p", {}, writing ? `It writes ${many(marks.length, "program")} and runs them.` : tell(run, this.frames, step))];
-    if (kept) {
-      while (kept.nextSibling) kept.nextSibling.remove(); // moving the row itself would make its marks land again
-      kept.after(...words.filter(Boolean));
-    } else put($("detail"), step > 0 && h("ol", { class: `tries${writing && !calm.matches ? " fresh" : ""}`, "aria-hidden": "true" },
-      marks.map((mark, i) => h("li", { class: writing && mark === "rewarded" ? "worked" : mark, "--i": i }))), words);
-    $("now").setAttribute("aria-live", this.playing ? "off" : "polite");
-  }
-
-  controls() {
-    const { bands, frames, at } = this, steps = $("steps"), focused = steps.contains(document.activeElement);
-    put($("play"), s("svg", { viewBox: "0 0 14 14", "aria-hidden": "true" }, s("path", { d: this.playing ? "M2 1h3.5v12H2zM8.5 1H12v12H8.5z" : "M3 1l10 6-10 6z" })),
-      h("span", {}, this.playing ? "Pause" : at >= this.last ? "Play again" : "Play"));
-    put(steps, Array.from({ length: this.last + 1 }, (_, n) => {
-      const band = bands.findIndex((one) => one.step === n), gone = n > 0 && n <= this.frame.step && band < 0 && frames.find((one) => one.step === n)?.changed;
-      return h("button", { type: "button", class: `${band >= 0 ? "kept" : ""}${band >= 0 && band === bands.length - 1 ? " newest" : ""}${gone ? " undone" : ""}`,
-        "--band": band >= 0 ? shade(band, bands.length) : null, "aria-pressed": String(n === at), tabindex: n === at ? 0 : -1,
-        "aria-label": n ? `Step ${n}${gone ? ", undone" : ""}` : "Before the first step", onclick: () => this.go(n) }, n || "Start");
-    }));
-    if (focused) steps.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-  }
-
-  readout(index) {
-    const { frame, frames, run } = this, screen = $("screen");
-    if (!frame) return;
-    if (index < 0) return put($("readout"), ABOUT, this.lost && " The dashed outlines show what was undone.");
-    const { block, name } = place(run.layers[index]), before = frames[frames.indexOf(frame) - 1], change = before ? frame.values[index] - before.values[index] : 0;
-    const text = `Block ${block}, ${MATRICES[name] || name}: ${num(frame.values[index], 2)}% away from the original`;
-    screen.setAttribute("aria-valuenow", index);
-    screen.setAttribute("aria-valuetext", text);
-    put($("readout"), h("b", {}, text), Math.abs(change) >= 0.005 && `, ${signed(change, 2)} in this step`);
-  }
-
-  packing() {
-    const best = this.run.bestAt(this.at), base = this.run.start.task.baseline_score;
-    const drawn = best ? best.visual_payload : this.run.probes[0].visual_payload;
-    const key = best?.program_id || "start";
-    if (key === this.packed) return;
-    this.packed = key;
-    put($("packing"), picture(drawn).firstChild,
-      h("figcaption", {}, best ? "Best packing so far" : "The packing it starts from",
-        h("span", {}, h("b", {}, num(best ? best.score : base)), best ? `, up from ${num(base)}` : ", all radii added up")));
-  }
-
-  // ------------------------------------------------------------------ what the rewrites did
-
-  gains() {
-    const { run, at } = this, own = run.gains(at).some((row) => row.shift != null);
-    // A step without a rewrite shows the last one that is still in the weights.
-    const step = own ? at : this.bands[this.bands.length - 1]?.step;
-    if (!step) {
-      put($("gains-text"), "Nothing has been rewritten yet. Press Play or choose a step.");
-      put($("gains"));
-      return put($("picked"));
-    }
-    const rows = run.gains(step).filter((row) => row.shift != null).sort((a, b) => b.shift - a.shift);
-    put($("gains-text"), !own && (this.lost ? `Step ${at} undid a rewrite, so this is the last one that stayed. ` : `Step ${at} made no rewrite, so this is the last one still in the weights. `), favoured(run, step));
-    const first = [...rows].filter((row) => row.rewarded).sort((a, b) => b.roll.score - a.roll.score)[0];
-    const point = (row) => {
-      const { roll, shift } = row || first, before = this.code.get(roll.parent);
-      put($("picked"), h("p", {}, row ? "" : "The best of them: ", h("b", {}, roll.passed ? `scored ${num(roll.score)}` : "failed"), `, now ${times(shift)} as likely.`, !roll.passed && ` ${roll.feedback}`),
-        h("pre", { class: "diff", tabindex: 0, "aria-label": "What it changed in the program it started from" }, roll.passed && before && before !== roll.code ? changes(before, roll.code, 0).filter((node) => node.className !== "gap") : h("span", {}, "No lines changed")));
+  puzzle() {
+    return {
+      title: "Here’s the puzzle",
+      text: ["Fit 26 circles into a square. They can’t overlap, and the bigger they are, the better.",
+        "The AI doesn’t draw the circles. It writes a small program that places them, and the score is all 26 radii added up. We start it off with a simple program that lines most of them up in rows."],
+      next: "See what it tries",
+      draw: () => h("figure", { class: "one" }, packing(this.pictures.start), h("figcaption", {}, "Starting score ", h("b", {}, num(this.base)))),
     };
-    put($("gains"), effect(rows, point));
-    point(null);
   }
 
-  /** The token of the final best program whose chance moved most at any step. */
-  marked() {
-    const shifts = this.run.list.map((step) => step.shift).filter(Boolean), id = shifts[shifts.length - 1].program_id;
-    const mine = shifts.filter((shift) => shift.program_id === id), chance = (nats) => Math.exp(nats) * 100;
-    let index = 0, most = 0;
-    for (const shift of mine) {
-      shift.tokens.forEach((_, i) => {
-        const moved = Math.abs(chance(shift.rewired_logprobs[i]) - chance(shift.base_logprobs[i]));
-        if (moved > most) [index, most] = [i, moved];
-      });
+  tries() {
+    const { first, pictures } = this, broke = first.filter((row) => !row.roll.passed).length, won = first.filter((row) => row.rewarded).length;
+    return {
+      title: `It takes ${first.length} shots at it`,
+      text: [`It’s a small model, so it makes a lot of mistakes. ${words[broke].replace(/^./, (c) => c.toUpperCase())} of its ${first.length} programs crash or break the rules.`,
+        `But ${words[won]} of them, in blue, beat the program it started from. Those are the ones it’ll learn from.`],
+      next: "See it learn",
+      draw: () => h("ol", { class: "tries" }, first.map(({ roll, rewarded }, i) => h("li", { class: roll.passed ? (rewarded ? "won" : "") : "broke", "--i": i },
+        roll.passed ? packing(pictures.tries[i]) : h("i", { "aria-hidden": "true" }), h("span", {}, roll.passed ? num(roll.score) : "Broken")))),
+    };
+  }
+
+  rewrite() {
+    const won = this.first.map((row, i) => ({ ...row, i })).filter((row) => row.rewarded).sort((a, b) => b.shift - a.shift);
+    const times = (row) => `${num(Math.exp(row.shift), 0)}×`;
+    return {
+      title: "Then it rewrites itself",
+      text: [`It adjusts its own weights, the numbers inside it that decide what it writes, so that programs like those ${words[won.length]} come out more often. The best one is now about ${words[Math.round(Math.exp(won[0].shift))]} times as likely.`,
+        "Each bar is one part of the model. The taller the bar, the more that part has changed."],
+      next: "Let it keep going",
+      draw: () => [
+        h("ol", { class: "winners" }, won.map((row) => h("li", {}, packing(this.pictures.tries[row.i]), h("p", {}, h("b", {}, times(row)), " as likely as before")))),
+        this.bars(),
+      ],
+      begin: () => {
+        this.weights(0);
+        this.timer = setTimeout(() => this.weights(1, true), 350);
+      },
+    };
+  }
+
+  repeat() {
+    const { best, last, run } = this, all = run.list.reduce((sum, step) => sum + step.rollouts.length, 0);
+    const undone = this.frames.find((frame) => frame.rollback)?.step;
+    return {
+      title: `It does that ${last} times`,
+      text: [`Try, learn, try again. By step ${best.step} the score is up to ${num(best.score)}. It wrote ${all} programs in about ${words[Math.round(run.end.t / 60)]} minutes and never beat that.`,
+        `More changing isn’t always better, either. By step ${undone} it was writing nearly the same program over and over, so a safety check undid its last rewrite.`],
+      next: "So did it help?",
+      draw: () => [
+        h("figure", { class: "best" }, (this.picture = h("div")), (this.score = h("figcaption"))),
+        this.bars(),
+      ],
+      begin: () => {
+        const go = (n) => {
+          this.moment(n, n > 0);
+          if (n < last) this.timer = setTimeout(() => go(n + 1), n ? STEP_MS : 500);
+        };
+        if (calm.matches) this.moment(last); else go(0);
+      },
+    };
+  }
+
+  verdict() {
+    const { rewire, frozen_rollouts: frozen } = this.study.arms;
+    const lane = (name, arm, kind) => h("li", { class: kind, "--p": `${arm.best * 100}%` },
+      h("p", {}, name, h("b", {}, share(arm.best))), h("div", { class: "lane" }, h("i")), h("small", {}, `${num(arm.minutes, 1)} minutes a run`));
+    return {
+      title: "Did rewriting itself help?",
+      text: [`Not that I could tell. I gave the same model another puzzle, ${words[this.study.pairs.length]} times with rewriting and ${words[this.study.pairs.length]} times without. On average both got ${share(rewire.best)} of the way to the goal, and rewriting took twice as long.`,
+        "So I can’t credit the rewriting for the score you just saw going up. Trying lots of programs may be all it took."],
+      next: "Start over",
+      draw: () => h("figure", { class: "verdict" }, h("figcaption", {}, "How far they got from the starting program to the goal"),
+        h("ol", {}, lane("Rewriting itself", rewire, "learning"), lane("Left alone", frozen, "frozen"))),
+    };
+  }
+
+  bars() {
+    const host = h("div", { class: "screen", role: "img", "aria-label": "Bars showing how much each part of the model has changed" }, h("canvas"));
+    this.stack = new Stack(host, { gutter: 40, onCursor: () => {} });
+    return h("figure", { class: "bars" }, host, h("figcaption", {}, "How much each part of the model has changed"));
+  }
+
+  weights(n, animate = false) {
+    const shown = this.frames.filter((frame) => frame.step <= n), frame = shown[shown.length - 1], past = shown[shown.length - 2];
+    const lost = frame.rollback && past.values.some((value, i) => value > frame.values[i] + 1e-9);
+    // One rewrite is small beside all of them, so the third scene gets a scale of its own.
+    this.stack.show({ layers: this.run.layers, relative: this.run.relative, bands: this.run.bands(shown), values: frame.values, step: n, animate,
+      undone: lost ? past.values : null, peak: this.at === 2 ? Math.max(...this.frames[1].values) * 1.15 : this.peak });
+  }
+
+  moment(n, animate = false) {
+    const { run, last } = this, best = run.bestAt(n), key = best?.program_id || "start";
+    this.weights(n, animate);
+    if (this.picture.dataset.key !== key) {
+      this.picture.dataset.key = key;
+      put(this.picture, best ? packing(best.visual_payload.circles) : packing(this.pictures.start));
     }
-    const { tokens, base_logprobs: base } = mine[0], text = (from, to) => tokens.slice(from, to).join("");
-    const head = text(0, index), tail = text(index + 1);
-    put($("line"), head.slice(head.lastIndexOf("\n") + 1).trimStart(), h("mark", {}, tokens[index]), tail.slice(0, tail.indexOf("\n")));
-    return { start: chance(base[index]), after: new Map(mine.map((shift) => [shift.step, chance(shift.rewired_logprobs[index])])), found: mine[0].step };
-  }
-
-  odds() {
-    const { start, after, found } = this.digit, seen = [];
-    let now = null;
-    for (let n = 0; n <= this.last; n++) {
-      if (after.has(n)) now = after.get(n); // a step without a new measurement had the weights of the one before
-      seen.push(n === 0 ? start : n < found ? null : now);
-    }
-    const frames = this.frames, gone = new Set(frames.filter((frame) => frame.changed && !this.run.bands(frames).some((band) => band.step === frame.step)).map((frame) => frame.step));
-    put($("odds"), seen.map((value, n) => h("button", { type: "button", class: `${n === this.at ? "at" : ""}${gone.has(n) ? " undone" : ""}`, disabled: value == null, tabindex: -1, "--p": value == null ? null : `${value}%`, // the step buttons do the same by keyboard
-      "aria-label": value == null ? `Step ${n}: not written yet` : `${n ? `Step ${n}` : "Before the first step"}: ${num(value, 0)} in 100${gone.has(n) ? ", undone later" : ""}`, onclick: () => this.go(n) },
-      h("i", {}, value != null && h("b", {}, `${num(value, 0)}%`)), h("span", {}, n || "Start"))));
-  }
-
-  asked() {
-    const probe = this.run.probeAt(this.at), first = this.run.probes[0], same = probe.code === first.code;
-    if (probe === this.answered) return;
-    this.answered = probe;
-    const side = (name, one) => h("figure", { class: one === first ? "" : "after" }, picture(one.visual_payload).firstChild, h("figcaption", {}, h("b", {}, one.passed ? num(one.score) : "Failed"), name));
-    put($("asked"), side("Original weights", first), side(probe.weights_step ? `Weights after step ${probe.weights_step}` : "Now", probe));
-    put($("asked-code"), h("p", {}, probe === first ? "The two will be compared here after the first rewrite." : same ? "Word for word the same program." : "What changed in its answer:"),
-      !same && h("pre", { class: "diff", tabindex: 0, "aria-label": "What changed in its answer" }, changes(first.code, probe.code, 0).filter((node) => node.className !== "gap")));
+    put(this.score, h("b", {}, num(best ? best.score : this.base)), n ? ` best score after step ${n} of ${last}` : " starting score");
   }
 }
 
 // --------------------------------------------------------------------------- the two studies
 
-const share = (value) => `${num(value * 100, 0)}%`;
-
 function pairs(box, study) {
   const arm = box.dataset.against, low = 0.4, high = 1.2, x = (value) => `${((value - low) / (high - low)) * 100}%`;
   const row = (name, one, link) => {
     const [a, b] = [one.rewire, one[arm]], ahead = a > b ? "learning" : "frozen";
-    return h(link ? "a" : "div", { class: `row${link ? "" : " mean"}`, href: link, "aria-label": link && `${name}: learning ${share(a)}, frozen ${share(b)}. Open both runs` },
+    return h(link ? "a" : "div", { class: `row${link ? "" : " mean"}`, href: link, "aria-label": link && `${name}: rewriting ${share(a)}, left alone ${share(b)}. Open both runs` },
       h("span", {}, name), h("span", { class: "rail", "--from": x(Math.min(a, b)), "--to": x(Math.max(a, b)) }, h("i", { class: `gap ${ahead}` }), h("i", { class: "dot frozen", "--x": x(b) }), h("i", { class: "dot learning", "--x": x(a) })),
       h("b", {}, signed((a - b) * 100, 0)));
   };
   const mean = { rewire: study.arms.rewire.best, [arm]: study.arms[arm].best };
-  put(box, h("figcaption", {}, h("span", {}, h("i", { class: "dot learning" }), "Learning"), h("span", {}, h("i", { class: "dot frozen" }), arm === "frozen_wallclock" ? "Frozen, same time" : "Frozen"), h("span", {}, "Choose a pair to see its runs")),
+  put(box, h("figcaption", {}, h("span", {}, h("i", { class: "dot learning" }), "Rewriting"), h("span", {}, h("i", { class: "dot frozen" }), "Left alone"), h("span", {}, "Click a pair to see both runs")),
     [...study.pairs].sort((a, b) => b.rewire - b[arm] - (a.rewire - a[arm])).map((one) => row(`Pair ${one.seed}`, one, `runs.html#${one.run}`)),
-    row("Mean", mean),
+    row("Average", mean),
     h("div", { class: "scale", "aria-hidden": "true" }, h("div", {}, [0.4, 0.6, 0.8, 1, 1.2].map((v) => h("span", { "--x": x(v) }, v === 1 ? "Goal" : share(v))))));
 }
 
@@ -240,7 +185,7 @@ function pairs(box, study) {
 const source = document.querySelector('meta[name="source"]').content;
 if (source) {
   $("run-it").hidden = $("run-link").hidden = false;
-  put($("source"), h("a", { href: source }, "Source code"), ". ");
+  put($("source"), h("a", { href: source }, "The code is on GitHub"), ". ");
   document.querySelector(".bar nav").append(h("a", { href: source }, "Code"));
   $("commands").prepend(h("span", {}, `git clone ${source}`), "\n", h("span", {}, `cd ${source.replace(/\/$|\.git$/g, "").split("/").pop()}`), "\n");
 }
@@ -250,28 +195,12 @@ $("copy").addEventListener("click", async () => {
   setTimeout(() => put($("copy"), "Copy"), 1500);
 });
 
+const studies = get("data/studies.json").then((data) => data.studies);
+studies.then((all) => document.querySelectorAll(".pairs").forEach((box) => pairs(box, all[Number(box.dataset.study)])), () => { /* the results are in the text and tables as well */ });
 try {
-  const { events } = await get("data/recording.json"), playback = new Playback(events);
-  new IntersectionObserver(([entry]) => $("transport").classList.toggle("stuck", entry.boundingClientRect.top < 0 && !entry.isIntersecting), { threshold: 1, rootMargin: "-1px 0px 0px" }).observe($("transport"));
-  // It plays once by itself, while it is on screen, unless the visitor asked for less motion or came for another part.
-  if (!calm.matches && !location.hash) {
-    playback.show(0);
-    playback.auto = true;
-    new IntersectionObserver(([entry], watch) => {
-      if (entry.isIntersecting && playback.auto && !playback.playing) playback.play(), (playback.auto = true);
-      else if (!entry.isIntersecting && playback.auto) {
-        // Reading on: leave the page on the step whose effects are easiest to see.
-        watch.disconnect();
-        playback.pause();
-        playback.show(playback.digit.found);
-      } else if (!playback.auto) watch.disconnect();
-    }, { threshold: 0.25 }).observe($("instrument"));
-  }
+  const [recording, pictures, all] = await Promise.all([get("data/recording.json"), get("data/pictures.json"), studies]);
+  new Story(recording.events, pictures, all[0]);
 } catch {
   $("notice").hidden = false;
-  put($("notice"), "The recording did not load. Reload the page, or open this folder through a web server if you are looking at a copy on your own disk.");
+  put($("notice"), "The demo didn’t load. Try reloading the page. If you’re looking at a copy on your own computer, open it through a web server.");
 }
-try {
-  const { studies } = await get("data/studies.json");
-  document.querySelectorAll(".pairs").forEach((box) => pairs(box, studies[Number(box.dataset.study)]));
-} catch { /* the results are in the text and tables as well */ }

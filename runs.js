@@ -2,9 +2,9 @@
 // Run files can come from anywhere, so their text only ever reaches the page as text nodes.
 import { Run } from './shared/model.js';
 import { place, Stack } from './shared/stack.js';
-import { many, title } from './story.js';
+import { many, title } from './tell.js';
 
-const ARMS = { rewire: 'Learning', frozen_rollouts: 'Frozen, same programs', frozen_wallclock: 'Frozen, same time', transfer: 'Transfer' };
+const ARMS = { rewire: 'Rewriting', frozen_rollouts: 'Left alone, same programs', frozen_wallclock: 'Left alone, same time', transfer: 'Transfer' };
 const KEYS = ['step', 'mode', 'wall_seconds', 'best_score', 'mean_score', 'all_scores', 'reward_breakdown', 'kl_div', 'grad_norm', 'lr',
   'rollback_triggered', 'layer_delta_norms', 'best_code', 'task_name', 'task_visual_payload', 'behavioral_diffs'];
 const TITLES = {
@@ -21,7 +21,7 @@ const PUZZLES = {
   heldout_kernel: 'Compute a Gaussian kernel as fast as possible. The score is the log of the speed-up over a plain loop.',
   hidden_minimum: 'Find the lowest point of a hidden landscape in 40 tries. The score is the number of correct digits, up to 4.',
 };
-const STUDIES = ['Study with the same number of programs', 'Study with the same amount of time'];
+const STUDIES = ['Test 1: same number of programs', 'Test 2: same amount of time'];
 const MATRICES = { q_proj: 'query matrix', v_proj: 'value matrix' };
 const RAMP = ['#25292e', '#22405f', '#2f6aa6', '#4a8fd6', '#b9d7f5'].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 const PACE = 950; // ms a step stays on screen while playing
@@ -226,7 +226,7 @@ function setOf(e) {
   if (state.studies.has(e.id)) return STUDIES[state.studies.get(e.id)] || 'Study';
   if (e.kind !== 'benchmark') return 'Single runs';
   const trials = [...new Set(state.all.filter((o) => o.task === e.task && o.kind === 'benchmark' && !state.studies.has(o.id)).map(benchKey))];
-  return trials.length > 1 ? `Trial ${trials.indexOf(benchKey(e)) + 1}` : 'Trial';
+  return trials.length > 1 ? `Practice ${trials.indexOf(benchKey(e)) + 1}` : 'Practice';
 }
 
 function nameOf(e) {
@@ -262,7 +262,7 @@ function drawPicker() {
     const set = setOf(e);
     if (!sets.has(set)) sets.set(set, []);
     sets.get(set).push(el('button', { type: 'button', 'data-run': i, 'aria-pressed': i === state.at, onclick: () => open(i) },
-      ahead && el('i', { class: `arm-mark ${ahead}`, 'aria-hidden': 'true' }), nameOf(e), ahead && el('span', { class: 'hush' }, ahead === 'rewire' ? ', learning ahead' : ', frozen ahead')));
+      ahead && el('i', { class: `arm-mark ${ahead}`, 'aria-hidden': 'true' }), nameOf(e), ahead && el('span', { class: 'hush' }, ahead === 'rewire' ? ', rewriting ahead' : ', left alone ahead')));
   });
   $('picker').replaceChildren(...[...sets].map(([name, buttons]) => el('div', { class: 'set', role: 'group', 'aria-label': name }, el('span', { 'aria-hidden': 'true' }, name), el('div', {}, buttons))));
   $('ahead').hidden = !marked;
@@ -394,14 +394,14 @@ function drawWeights() {
   $('screen').hidden = $('matrix').hidden = !moves;
   $('weights-title').textContent = moves ? title(run, frames, step) : 'The weights';
   $('weights-note').textContent = moves ? '' : now().scripted ? 'No model took part in this run, so there are no weights to change.'
-    : state.arm === 'rewire' ? 'No step in this run changed the weights.' : 'This run is frozen, so its weights never change. Follow the learning run to see them move.';
+    : state.arm === 'rewire' ? 'No step in this run changed the weights.' : 'This model was left alone, so its weights never change. Pick the rewriting run to see them move.';
   if (!moves) return;
   const shown = frames.filter((f) => f.step <= step), frame = shown.at(-1), past = shown.at(-2), bands = run.bands(shown);
   const lost = frame.rollback && past.values.some((value, i) => value > frame.values[i] + 1e-9);
-  const legend = `Each bar is one of the ${run.layers.length} matrices that can change, and every rewrite adds a band. A taller bar has moved further from the original.${lost ? ' The dashed outlines show what was undone.' : ''}`;
+  const legend = `Each bar is one part of the model. Every rewrite adds a band, and the taller the bar, the more that part has changed.${lost ? ' The dashed outlines show what was undone.' : ''}`;
   matrix = (index) => {
     const { block, name } = index < 0 ? {} : place(run.layers[index]), value = frame.values[index];
-    const words = index < 0 ? legend : `Block ${block}, ${MATRICES[name] || name}: ${Number.isFinite(value) ? `${value.toFixed(2)}${run.relative ? '%' : ''} away from the original` : 'unavailable'}`;
+    const words = index < 0 ? legend : `Block ${block}, ${MATRICES[name] || name}: ${Number.isFinite(value) ? `${value.toFixed(2)}${run.relative ? '%' : ''} different from the original` : 'unavailable'}`;
     $('matrix').textContent = words;
     if (index >= 0) { $('screen').setAttribute('aria-valuenow', index); $('screen').setAttribute('aria-valuetext', words); }
   };
@@ -420,13 +420,13 @@ function drawTransfer() {
   section.hidden = false;
   const targetTitle = TITLES[t.task] || t.task.replaceAll('_', ' ');
   const sure = t.ci95 && (t.ci95[0] > 0 || t.ci95[1] < 0);
-  $('transfer-note').textContent = `The model that learned on this puzzle wrote ${t.samples} programs for another one, ${targetTitle}, with no further rewriting. The original model did the same. ${sure ? `The model that learned scored ${t.mean_diff > 0 ? 'higher' : 'lower'}.` : 'The scores show no measurable difference.'}`;
+  $('transfer-note').textContent = `I took the model that rewrote itself on this puzzle, stopped it from changing any further, and had it write ${t.samples} programs for a different one, ${targetTitle}. The original model did the same. ${sure ? `The rewritten model scored ${t.mean_diff > 0 ? 'higher' : 'lower'}.` : 'I couldn’t measure a difference.'}`;
 
   const box = $('transfer-plot'), width = Math.max(280, box.clientWidth), height = 160;
   const left = 74, right = width - 16;
   const sides = [
     ['Original', t.frozen, '#d98032'],
-    ['Learned', t.rewired, '#6fb1f7'],
+    ['Rewritten', t.rewired, '#6fb1f7'],
   ];
   const all = sides.flatMap(([, s]) => s.scores);
   const xs = ticks(Math.min(0, ...all), Math.max(...all, 1e-9), width < 480 ? 4 : 6);
@@ -456,7 +456,7 @@ function drawTransfer() {
     ];
   });
 
-  box.replaceChildren(el('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'img', 'aria-label': `Scores on ${targetTitle} of the original model and the one that learned` },
+  box.replaceChildren(el('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'img', 'aria-label': `Scores on ${targetTitle} of the original model and the rewritten one` },
     xs.map((x) => [
       el('line', { class: 'grid', x1: px(x), x2: px(x), y1: 14, y2: 132 }),
       el('text', { x: px(x), y: 150, 'text-anchor': 'middle' }, short(x)),
@@ -467,7 +467,7 @@ function drawTransfer() {
   $('transfer-summary').replaceChildren(
     ...[
       ['Original: mean and passed', `${show(t.frozen.mean_score)}, ${Math.round(t.frozen.passed_rate * 100)}%`],
-      ['Learned: mean and passed', `${show(t.rewired.mean_score)}, ${Math.round(t.rewired.passed_rate * 100)}%`],
+      ['Rewritten: mean and passed', `${show(t.rewired.mean_score)}, ${Math.round(t.rewired.passed_rate * 100)}%`],
       ['Difference', signed(t.mean_diff)],
       ['95% interval', ci],
     ].map(([label, value]) => el('div', {}, el('dt', {}, label), el('dd', {}, value))));
@@ -499,10 +499,10 @@ function drawBehaviour() {
     el('button', { type: 'button', 'aria-pressed': i === state.seed, 'aria-label': `Sample ${i + 1}`, onclick: () => { state.seed = i; drawBehaviour(); } }, String(i + 1))));
   const d = diffs[state.seed];
   $('behaviour').hidden = !d;
-  $('diff-note').textContent = !d ? '' : `The same question with the same random seed (${d.seed}), answered by the original model and by the one that learned. Marked lines appear on one side only.`;
+  $('diff-note').textContent = !d ? '' : `The same question with the same random seed (${d.seed}), answered by the original model and by the rewritten one. The marked lines are where they differ.`;
   if (!d) { $('pair').replaceChildren(); return; }
   const marks = compare(d.before.code || '', d.after.code || '');
-  $('pair').replaceChildren(...[['before', 'Original model'], ['after', 'After learning']].map(([side, title], i) =>
+  $('pair').replaceChildren(...[['before', 'Original model'], ['after', 'After rewriting itself']].map(([side, title], i) =>
     el('article', { class: `side ${side}` }, el('header', {}, el('h3', {}, title), el('b', { class: d[side].passed ? 'pass' : 'fail' }, d[side].passed ? show(d[side].score) : 'Failed'), el('p', {}, d[side].feedback)),
       lines(d[side].code, marks[i]))));
 }
@@ -522,8 +522,8 @@ function drawAbout() {
   $('about').replaceChildren(...[
     el('p', {}, `${e.scripted ? 'Scripted edits, with no model' : e.model}${{ cuda: ' on an NVIDIA GPU', mlx: ' on Apple Silicon' }[e.backend] || ''}. ${setup.join(', ')}.`),
     e.stopped && el('p', {}, `This run ended early, after ${Object.values(e.arms)[0].length} of ${c.steps} planned steps.`),
-    e.kind === 'benchmark' && el('p', {}, ...(state.studies.has(e.id) ? ['This is one of the pairs in a study. ', el('a', { href: './#results' }, 'See what the study found'), '.']
-      : ['Trials have at most three pairs, which is too few to say whether learning helped.'])),
+    e.kind === 'benchmark' && el('p', {}, ...(state.studies.has(e.id) ? ['This is one of the pairs from my tests. ', el('a', { href: './#results' }, 'See how they turned out'), '.']
+      : ['This was a practice run. Those have at most three pairs, too few to say whether rewriting helped.'])),
     (e.charts || []).length > 0 && el('p', {}, 'Charts as SVG files: ', e.charts.flatMap((href, i) => [i ? ', ' : '', el('a', { href }, names[href.split('/').at(-1).replace('.svg', '')] || href)])),
   ].filter(Boolean));
 }
@@ -549,12 +549,12 @@ function claim() {
   const [mine, rollouts, time] = ['rewire', 'frozen_rollouts', 'frozen_wallclock'].map(last);
   if (mine && rollouts) {
     const frozen = time && show(time.best_score) !== show(rollouts.best_score) ? `${show(rollouts.best_score)} on the same number of programs and ${show(time.best_score)} in the same time` : show(rollouts.best_score);
-    return `Learning as it searched, the model took the best score${from} to ${show(mine.best_score)}. The same model, frozen, reached ${frozen}.`;
+    return `While rewriting itself, the model took the best score${from} to ${show(mine.best_score)}. The same model left alone got to ${frozen}.`;
   }
   const arm = Object.keys(e.arms)[0], end = last(arm);
   if (e.scripted) return `Scripted edits took the score${from} to ${show(end.best_score)} in ${end.step} steps. No model took part.`;
-  if (arm === 'rewire') return `The best score went${from} to ${show(end.best_score)} in ${many(end.step, 'step')}. There is no frozen run to compare it with.`;
-  return `Searching with frozen weights took the best score${from} to ${show(end.best_score)} in ${end.step} steps.`;
+  if (arm === 'rewire') return `The best score went${from} to ${show(end.best_score)} in ${many(end.step, 'step')}. I didn’t do a run without rewriting to compare it with.`;
+  return `Left alone, the model took the best score${from} to ${show(end.best_score)} in ${end.step} steps.`;
 }
 
 function tip(event, title, rows = []) {
@@ -714,5 +714,5 @@ try {
   const at = linked();
   open(at >= 0 ? at : first('circle_packing'));
 } catch {
-  say('The runs did not load. Reload the page, or open this folder through a web server if you are looking at a copy on your own disk.');
+  say('The runs didn’t load. Try reloading the page. If you’re looking at a copy on your own computer, open it through a web server.');
 }

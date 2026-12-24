@@ -195,7 +195,7 @@ pre .only { background: rgb(74 143 214 / 0.16); box-shadow: inset 3px 0 var(--re
   .keys { display: none; }
 }
 @media (max-width: 720px) {
-  .bar nav span { display: none; }
+  .wide { display: none !important; }
   .opening { padding: 12px 0 24px; }
   .opening p { font-size: 16px; }
   .panel { padding: 20px 16px; }
