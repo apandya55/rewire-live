@@ -276,7 +276,7 @@ export function transfer(item) {
   const sides = [["Frozen", item.frozen, "var(--frozen)"], ["Rewritten", item.rewired, "var(--rewired)"]];
   const label = "Scores of every sample, frozen above rewritten, with the mean marked";
   const strip = chart(label, (svg, width) => {
-    const left = 66, right = width - 10, all = sides.flatMap(([, side]) => side.scores);
+    const left = 84, right = width - 10, all = sides.flatMap(([, side]) => side.scores);
     const hi = Math.max(...all, 1e-9), lo = Math.min(...all, 0), bins = Math.max(12, Math.floor((right - left) / 9));
     const X = (v) => left + ((v - lo) / (hi - lo)) * (right - left);
     const stacks = sides.map(([, side]) => {
@@ -293,10 +293,9 @@ export function transfer(item) {
     put(svg, sides.map(([name, side, color], k) => {
       const floor = tall * (k + 1);
       return [s("line", { class: "grid", x1: left, x2: right, y1: floor, y2: floor }),
-        s("text", { x: 0, y: floor }, name),
+        s("text", { x: 0, y: floor - 18 }, name), s("text", { class: "strong", x: 0, y: floor }, `Mean ${num(side.mean_score, 2)}`),
         stacks[k].map(([v, n]) => s("circle", { cx: X(v), cy: floor - n * gap + gap / 2 - 2, r: Math.min(3.5, gap * 0.45 + 0.6), fill: color })),
-        s("path", { class: "cursor", d: `M${X(side.mean_score)} ${floor + 5}V${floor - 22}` }),
-        s("text", { class: "strong", x: X(side.mean_score) + 6, y: floor - 14 }, `Mean ${num(side.mean_score, 2)}`)];
+        s("path", { class: "cursor", d: `M${X(side.mean_score)} ${floor + 5}V${floor - 22}` })];
     }), ticks.map((v) => s("text", { x: X(v), y: tall * 2 + 20, "text-anchor": "middle" }, num(v, digits))));
   });
   return h("article", { class: "group" },
